@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>لعبة تقسيم الميزانية</title>
+    <style>
+        body {
+            font-family: 'Tahoma', sans-serif;
+            background: #f9f9f9;
+            text-align: center;
+            margin: 0;
+            padding: 0;
+        }
+        h1 {
+            color: #333;
+            margin-top: 20px;
+        }
+        .start-screen, .game-screen {
+            display: none;
+            padding: 20px;
+        }
+        .active {
+            display: block;
+        }
+        input {
+            padding: 10px;
+            font-size: 18px;
+            width: 200px;
+            margin: 10px;
+        }
+        button {
+            padding: 10px 20px;
+            font-size: 18px;
+            background: #4CAF50;
+            color: white;
+            border: none;
+            cursor: pointer;
+            margin: 10px;
+        }
+        .boxes {
+            display: flex;
+            justify-content: space-around;
+            margin-top: 30px;
+        }
+        .box {
+            width: 150px;
+            height: 200px;
+            border: 2px solid #ccc;
+            border-radius: 10px;
+            padding: 10px;
+            background: #fff;
+        }
+        .box h3 {
+            margin-bottom: 10px;
+        }
+        .money {
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+            margin-top: 20px;
+        }
+        .note {
+            width: 60px;
+            height: 30px;
+            background: #FFD700;
+            margin: 5px;
+            line-height: 30px;
+            text-align: center;
+            font-weight: bold;
+            cursor: grab;
+        }
+        .correct {
+            border-color: green;
+        }
+        .wrong {
+            border-color: red;
+        }
+        #confetti {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            overflow: hidden;
+        }
+    </style>
+</head>
+<body>
+    <h1>لعبة تقسيم الميزانية</h1>
+
+    <!-- شاشة البداية -->
+    <div class="start-screen active">
+        <p>أدخل المبلغ الذي تملكه (من 1 حتى 20000 ريال):</p>
+        <input type="number" id="totalAmount" placeholder="مثال: 500" min="1" max="20000">
+        <button onclick="startGame()">ابدأ التحدي</button>
+    </div>
+
+    <!-- شاشة اللعبة -->
+    <div class="game-screen">
+        <h2>وزّع المبلغ على الحصالات</h2>
+        <div class="boxes">
+            <div class="box" id="needs" ondrop="drop(event)" ondragover="allowDrop(event)">
+                <h3>الاحتياجات (50%)</h3>
+                <p>المجموع: <span id="needsTotal">0</span> ريال</p>
+            </div>
+            <div class="box" id="wants" ondrop="drop(event)" ondragover="allowDrop(event)">
+                <h3>الرغبات (30%)</h3>
+                <p>المجموع: <span id="wantsTotal">0</span> ريال</p>
+            </div>
+            <div class="box" id="savings" ondrop="drop(event)" ondragover="allowDrop(event)">
+                <h3>الادخار (20%)</h3>
+                <p>المجموع: <span id="savingsTotal">0</span> ريال</p>
+            </div>
+        </div>
+
+        <div class="money" id="moneyArea"></div>
+        <p id="message" style="font-size:18px; font-weight:bold; margin-top:20px;"></p>
+        <button onclick="showResult()">إظهار النتيجة</button>
+        <button onclick="resetGame()">مسح</button>
+    </div>
+
+    <!-- مؤثرات الكونفيتي -->
+    <canvas id="confetti"></canvas>
+
+    <!-- صوت النجاح -->
+    <audio id="successSound" src="https://www.soundjay.com/buttons/sounds/button-3.mp3"></audio>
+
+    <script>
+        let totalAmount = 0;
+        let targets = { needs: 0, wants: 0, savings: 0 };
+        let currentTotals = { needs: 0, wants: 0, savings: 0 };
+
+        function startGame() {
+            totalAmount = parseInt(document.getElementById('totalAmount').value);
+            if (!totalAmount || totalAmount < 1 || totalAmount > 20000) {
+                alert('أدخل مبلغ بين 1 و 20000 ريال!');
+                return;
+            }
+            targets.needs = totalAmount * 0.5;
+            targets.wants = totalAmount * 0.3;
+            targets.savings = totalAmount * 0.2;
+
+            document.querySelector('.start-screen').classList.remove('active');
+            document.querySelector('.game-screen').classList.add('active');
+
+            createMoneyNotes();
+        }
+
+        function createMoneyNotes() {
+            const moneyArea = document.getElementById('moneyArea');
+            moneyArea.innerHTML = '';
+            const notes = [1, 5, 10, 50, 100, 500];
+            for (let i = 0; i < 15; i++) {
+                let value = notes[Math.floor(Math.random() * notes.length)];
+                let note = document.createElement('div');
+                note.className = 'note';
+                note.textContent = value;
+                note.draggable = true;
+                note.ondragstart = drag;
+                note.dataset.value = value;
+                moneyArea.appendChild(note);
+            }
+        }
+
+        function allowDrop(event) {
+            event.preventDefault();
+        }
+
+        function drag(event) {
+            event.dataTransfer.setData('value', event.target.dataset.value);
+        }
+
+        function drop(event) {
+            event.preventDefault();
+            let value = parseInt(event.dataTransfer.getData('value'));
+            let boxId = event.target.closest('.box').id;
+            currentTotals[boxId] += value;
+            document.getElementById(boxId + 'Total').textContent = currentTotals[boxId];
+        }
+
+        function showResult() {
+            checkProgress();
+        }
+
+        function resetGame() {
+            currentTotals = { needs: 0, wants: 0, savings: 0 };
+            document.getElementById('needsTotal').textContent = 0;
+            document.getElementById('wantsTotal').textContent = 0;
+            document.getElementById('savingsTotal').textContent = 0;
+            document.getElementById('message').textContent = '';
+            createMoneyNotes();
+            document.querySelectorAll('.box').forEach(box => {
+                box.classList.remove('correct', 'wrong');
+            });
+        }
+
+        function checkProgress() {
+            let message = '';
+            let correctBoxes = 0;
+            for (let key in targets) {
+                let box = document.getElementById(key);
+                if (Math.abs(currentTotals[key] - targets[key]) <= 5) {
+                    box.classList.add('correct');
+                    box.classList.remove('wrong');
+                    correctBoxes++;
+                } else {
+                    box.classList.add('wrong');
+                    box.classList.remove('correct');
+                }
+            }
+            if (correctBoxes === 3) {
+                message = 'أحسنت! وزعت المبلغ بشكل مثالي 🎉';
+                document.getElementById('successSound').play();
+                launchConfetti();
+            } else {
+                message = 'حاول مرة أخرى، يمكنك تحسين التوزيع';
+            }
+            document.getElementById('message').textContent = message;
+        }
+
+        // الكونفيتي
+        function launchConfetti() {
+            const canvas = document.getElementById('confetti');
+            const ctx = canvas.getContext('2d');
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            const pieces = [];
+            for (let i = 0; i < 100; i++) {
+                pieces.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height,
+                    size: Math.random() * 10 + 5,
+                    color: `hsl(${Math.random() * 360}, 100%, 50%)`,
+                    speed: Math.random() * 3 + 2
+                });
+            }
+            function draw() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                pieces.forEach(p => {
+                    ctx.fillStyle = p.color;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                    ctx.fill();
+                    p.y += p.speed;
+                    if (p.y > canvas.height) p.y = 0;
+                });
+                requestAnimationFrame(draw);
+            }
+            draw();
+            setTimeout(() => ctx.clearRect(0, 0, canvas.width, canvas.height), 5000);
+        }
+    </script>
+</body>
+</html>
